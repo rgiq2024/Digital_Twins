@@ -2,7 +2,16 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#111317">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Dubai Twin">
+<meta name="description" content="A 3D digital twin of Dubai built on open data.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <title>Dubai digital twin</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -19,14 +28,14 @@
 html,body{margin:0;height:100%;background:#0b0d10;color:var(--ink);font:15px/1.45 Geist,system-ui,sans-serif;overflow:hidden}
 #map{position:fixed;inset:0}
 .panel{position:absolute;background:var(--panel);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid var(--line);border-radius:10px;z-index:3}
-#intro{top:14px;left:14px;width:min(400px,calc(100vw - 84px));padding:16px 18px}
+#intro{top:calc(14px + env(safe-area-inset-top));left:calc(14px + env(safe-area-inset-left));width:min(400px,calc(100vw - 84px));padding:16px 18px}
 #intro h1{font-size:22px;line-height:1.12;margin:0 0 8px;font-weight:600;text-wrap:balance}
 #intro p{margin:0 0 8px;color:#c9ced4;font-size:14px}
 #intro .more{display:block}
 #intro.min .more{display:none}
 #intro button.tog{all:unset;cursor:pointer;color:var(--mute);font-size:13px;padding:4px 0}
 #intro button.tog:focus-visible{outline:2px solid var(--acc)}
-#legend{left:14px;bottom:14px;width:min(330px,calc(100vw - 28px));padding:14px 16px}
+#legend{left:calc(14px + env(safe-area-inset-left));bottom:calc(14px + env(safe-area-inset-bottom));width:min(330px,calc(100vw - 28px));padding:14px 16px}
 #legend h2{font-size:15px;margin:0 0 2px;font-weight:600}
 .badge{display:inline-block;font-size:12px;padding:1px 7px;border-radius:5px;margin:2px 6px 6px 0;background:#2a2e35;color:#d6dae0}
 .badge.mod{background:#3b2a13;color:#ffc27a}.badge.obs{background:#14304a;color:#8cc8ff}
@@ -36,7 +45,7 @@ html,body{margin:0;height:100%;background:#0b0d10;color:var(--ink);font:15px/1.4
 .stats{display:grid;grid-template-columns:1fr auto;gap:2px 12px;font-size:13px;margin-top:6px;border-top:1px solid var(--line);padding-top:8px}
 .stats b{font-weight:600;text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 .src{font-size:12px;color:var(--mute);margin-top:8px}
-#player{left:50%;transform:translateX(-50%);bottom:14px;display:flex;align-items:center;gap:6px;padding:6px 8px 6px 14px;max-width:calc(100vw - 28px)}
+#player{left:50%;transform:translateX(-50%);bottom:calc(14px + env(safe-area-inset-bottom));display:flex;align-items:center;gap:6px;padding:6px 8px 6px 14px;max-width:calc(100vw - 28px)}
 #player .t{display:flex;flex-direction:column;line-height:1.2;margin-right:6px;min-width:150px}
 #player .t b{font-size:14px;font-weight:600}#player .t small{color:var(--mute);font-size:12px}
 .btn{all:unset;box-sizing:border-box;width:40px;height:40px;display:grid;place-items:center;border-radius:8px;cursor:pointer;color:var(--ink)}
@@ -47,7 +56,7 @@ html,body{margin:0;height:100%;background:#0b0d10;color:var(--ink);font:15px/1.4
 #loopL{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--mute);cursor:pointer;padding:0 6px;min-height:40px}
 #loopL input{accent-color:var(--acc);width:16px;height:16px}
 #caption{left:50%;transform:translateX(-50%);bottom:76px;padding:9px 14px;font-size:14px;color:#dfe3e8;max-width:min(560px,calc(100vw - 28px));text-align:center;transition:opacity .5s}
-#tools{right:14px;top:14px;display:flex;flex-direction:column;gap:2px;padding:4px}
+#tools{right:calc(14px + env(safe-area-inset-right));top:calc(14px + env(safe-area-inset-top));display:flex;flex-direction:column;gap:2px;padding:4px}
 #tools .btn{font-size:12px;font-weight:600}
 #prog{position:fixed;inset:0;display:grid;place-items:center;z-index:9;background:#0b0d10;transition:opacity .6s}
 #prog div{width:min(320px,80vw);text-align:center;color:var(--mute);font-size:14px}
@@ -88,6 +97,7 @@ html,body{margin:0;height:100%;background:#0b0d10;color:var(--ink);font:15px/1.4
  <button class="btn" id="b3d" title="Switch 2D / 3D" aria-label="Switch between 2D and 3D">3D</button>
  <button class="btn" id="bLab" title="Labels on or off" aria-label="Labels on or off"><svg viewBox="0 0 24 24"><path d="M4 5h16v3h-6.5v11h-3V8H4z"/></svg></button>
  <button class="btn" id="bRail" title="Metro and tram on or off" aria-label="Metro and tram on or off"><svg viewBox="0 0 24 24"><path d="M12 2c-4 0-7 .5-7 4v9.5A3.5 3.5 0 0 0 8.5 19L7 20.5v.5h2l2-2h2l2 2h2v-.5L15.5 19a3.5 3.5 0 0 0 3.5-3.5V6c0-3.5-3-4-7-4zM8.5 17a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zm7 0a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zM17 11H7V6h10z"/></svg></button>
+ <button class="btn" id="bFull" title="Full screen" aria-label="Full screen"><svg viewBox="0 0 24 24"><path d="M4 4h6v2H6v4H4zm10 0h6v6h-2V6h-4zM4 14h2v4h4v2H4zm14 4v-4h2v6h-6v-2z"/></svg></button>
  <button class="btn" id="bHide" title="Hide panels (H)" aria-label="Hide panels"><svg viewBox="0 0 24 24"><path d="M12 5C6 5 2 12 2 12s4 7 10 7 10-7 10-7-4-7-10-7zm0 11a4 4 0 1 1 0-8 4 4 0 0 1 0 8z"/></svg></button>
 </div>
 
@@ -288,6 +298,9 @@ $('bLab').onclick=()=>{labelsOn=!labelsOn;$('bLab').classList.toggle('on',!label
 $('bRail').onclick=()=>{railOn=!railOn;$('bRail').classList.toggle('on',!railOn);['rail','st'].forEach(l=>map.setLayoutProperty(l,'visibility',railOn?'visible':'none'));map.setLayoutProperty('rail-blue','visibility',railOn&&SC[cur].id==='blue'?'visible':'none');};
 function togglePanels(){panelsOn=!panelsOn;['intro','legend','caption'].forEach(id=>$(id).style.display=panelsOn?'':'none');$('bHide').classList.toggle('on',!panelsOn);}
 $('bHide').onclick=togglePanels;
+$('bFull').onclick=()=>{try{if(document.fullscreenElement)document.exitFullscreen();else document.documentElement.requestFullscreen().catch(()=>{});}catch(e){}};
+if(!document.fullscreenEnabled)$('bFull').style.display='none';
+if('serviceWorker' in navigator&&location.protocol==='https:'){navigator.serviceWorker.register('sw.js').catch(()=>{});}
 $('introTog').onclick=()=>{introTouched=true;const m=$('intro').classList.toggle('min');$('introTog').textContent=m?'Show details':'Hide details';$('introTog').setAttribute('aria-expanded',String(!m));};
 if(innerWidth<700){$('intro').classList.add('min');$('introTog').textContent='Show details';$('introTog').setAttribute('aria-expanded','false');}
 
