@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dubai digital twin</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="maplibre-gl.css">
+<style>
+/* VOICE: a planning instrument: calm, exact, dark glass over a living city.
+   IDEA: a control-room twin of Dubai that plays a guided tour, scene by scene.
+   PICTURE: the full-bleed 3D city itself; every number sits in small panels on top.
+   COLOUR and TYPE: charcoal glass panels, signal orange controls, layer colours from the data. Geist.
+   LAYOUT: map fills the screen; intro top-left, legend bottom-left, tour player bottom-centre, tools right. */
+:root{color-scheme:dark;--panel:rgba(17,19,23,.86);--line:rgba(255,255,255,.10);--ink:#eef0f2;--mute:#9aa1aa;--acc:#ff5a1f;--purple:#b48cff}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:#0b0d10;color:var(--ink);font:15px/1.45 Geist,system-ui,sans-serif;overflow:hidden}
+#map{position:fixed;inset:0}
+.panel{position:absolute;background:var(--panel);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid var(--line);border-radius:10px;z-index:3}
+#intro{top:14px;left:14px;width:min(400px,calc(100vw - 84px));padding:16px 18px}
+#intro h1{font-size:22px;line-height:1.12;margin:0 0 8px;font-weight:600;text-wrap:balance}
+#intro p{margin:0 0 8px;color:#c9ced4;font-size:14px}
+#intro .more{display:block}
+#intro.min .more{display:none}
+#intro button.tog{all:unset;cursor:pointer;color:var(--mute);font-size:13px;padding:4px 0}
+#intro button.tog:focus-visible{outline:2px solid var(--acc)}
+#legend{left:14px;bottom:14px;width:min(330px,calc(100vw - 28px));padding:14px 16px}
+#legend h2{font-size:15px;margin:0 0 2px;font-weight:600}
+.badge{display:inline-block;font-size:12px;padding:1px 7px;border-radius:5px;margin:2px 6px 6px 0;background:#2a2e35;color:#d6dae0}
+.badge.mod{background:#3b2a13;color:#ffc27a}.badge.obs{background:#14304a;color:#8cc8ff}
+.ramp{display:flex;flex-wrap:wrap;gap:4px 12px;margin:8px 0;font-size:13px;color:#cfd4da}
+.ramp span{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.ramp i{width:12px;height:12px;border-radius:3px;display:inline-block}
+.stats{display:grid;grid-template-columns:1fr auto;gap:2px 12px;font-size:13px;margin-top:6px;border-top:1px solid var(--line);padding-top:8px}
+.stats b{font-weight:600;text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.src{font-size:12px;color:var(--mute);margin-top:8px}
+#player{left:50%;transform:translateX(-50%);bottom:14px;display:flex;align-items:center;gap:6px;padding:6px 8px 6px 14px;max-width:calc(100vw - 28px)}
+#player .t{display:flex;flex-direction:column;line-height:1.2;margin-right:6px;min-width:150px}
+#player .t b{font-size:14px;font-weight:600}#player .t small{color:var(--mute);font-size:12px}
+.btn{all:unset;box-sizing:border-box;width:40px;height:40px;display:grid;place-items:center;border-radius:8px;cursor:pointer;color:var(--ink)}
+.btn:hover{background:#262a31}.btn:focus-visible{outline:2px solid var(--acc)}
+.btn.on{background:var(--acc);color:#111}
+.btn svg{width:18px;height:18px;fill:currentColor}
+#count{font-size:13px;color:var(--mute);font-variant-numeric:tabular-nums;padding:0 6px;white-space:nowrap}
+#loopL{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--mute);cursor:pointer;padding:0 6px;min-height:40px}
+#loopL input{accent-color:var(--acc);width:16px;height:16px}
+#caption{left:50%;transform:translateX(-50%);bottom:76px;padding:9px 14px;font-size:14px;color:#dfe3e8;max-width:min(560px,calc(100vw - 28px));text-align:center;transition:opacity .5s}
+#tools{right:14px;top:14px;display:flex;flex-direction:column;gap:2px;padding:4px}
+#tools .btn{font-size:12px;font-weight:600}
+#prog{position:fixed;inset:0;display:grid;place-items:center;z-index:9;background:#0b0d10;transition:opacity .6s}
+#prog div{width:min(320px,80vw);text-align:center;color:var(--mute);font-size:14px}
+#prog .bar{height:3px;background:#22262c;margin:12px 0 6px;border-radius:2px;overflow:hidden}
+#prog .bar i{display:block;height:100%;width:0;background:var(--acc);transition:width .2s}
+.tag{background:rgba(14,16,20,.9);border:1px solid rgba(255,255,255,.14);border-radius:6px;padding:3px 8px;font:500 12px/1.25 Geist,system-ui,sans-serif;color:#f1f3f5;white-space:nowrap;pointer-events:none;transform:translateY(-10px)}
+.tag small{display:block;color:#a8b0ba;font-weight:400;font-size:11px}
+.tag.st{border-color:rgba(180,140,255,.6)}.tag.bl{border-color:rgba(59,130,246,.8)}.tag.tw{border-color:rgba(255,255,255,.3)}
+.maplibregl-popup-content{background:#14171b;color:var(--ink);font:13px/1.45 Geist,system-ui,sans-serif;border:1px solid var(--line);border-radius:8px;padding:10px 12px}
+.maplibregl-popup-tip{border-top-color:#14171b!important;border-bottom-color:#14171b!important}
+.maplibregl-popup-content b{font-size:14px}.maplibregl-popup-close-button{color:#aaa;font-size:18px;width:28px;height:28px}
+.maplibregl-ctrl-attrib{background:rgba(0,0,0,.5)!important;color:#aaa}.maplibregl-ctrl-attrib a{color:#ccc}
+@media(max-width:700px){
+ #intro{width:calc(100vw - 84px);padding:12px 14px}#intro h1{font-size:18px}
+ #legend{bottom:auto;top:auto;bottom:122px;padding:10px 12px;max-height:34vh;overflow:auto}
+ #player{left:14px;right:14px;transform:none;justify-content:space-between}
+ #player .t{min-width:0;flex:1}#player .t small{display:none}
+ #caption{display:none}
+ .legend-min .stats,.legend-min .src{display:none}
+}
+@media(prefers-reduced-motion:reduce){#caption,#prog{transition:none}}
+</style>
+</head>
+<body>
+<div id="prog" role="status"><div>Loading the city model…<div class="bar"><i id="pb"></i></div><span id="pt">0 MB</span></div></div>
+<div id="map" aria-label="3D map of Dubai"></div>
+
+<section id="intro" class="panel">
+ <h1>A digital twin of Dubai, built on open data</h1>
+ <div class="more">
+  <p>161,000 buildings in 3D, the metro and tram network, and the coastline, all from open data. The tour asks two questions open data can answer: what sits within a short walk of a metro or tram station, and what sits close to the sea.</p>
+  <p>A transport planner could test where a new station reaches the most floor space; a coastal authority could see which districts a higher sea would touch first. Once official data joins, the same model could cover population, energy, heat and traffic.</p>
+ </div>
+ <button class="tog" id="introTog" aria-expanded="true">Hide details</button>
+</section>
+
+<div id="tools" class="panel" role="toolbar" aria-label="Map tools">
+ <button class="btn" id="b3d" title="Switch 2D / 3D" aria-label="Switch between 2D and 3D">3D</button>
+ <button class="btn" id="bLab" title="Labels on or off" aria-label="Labels on or off"><svg viewBox="0 0 24 24"><path d="M4 5h16v3h-6.5v11h-3V8H4z"/></svg></button>
+ <button class="btn" id="bRail" title="Metro and tram on or off" aria-label="Metro and tram on or off"><svg viewBox="0 0 24 24"><path d="M12 2c-4 0-7 .5-7 4v9.5A3.5 3.5 0 0 0 8.5 19L7 20.5v.5h2l2-2h2l2 2h2v-.5L15.5 19a3.5 3.5 0 0 0 3.5-3.5V6c0-3.5-3-4-7-4zM8.5 17a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zm7 0a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zM17 11H7V6h10z"/></svg></button>
+ <button class="btn" id="bHide" title="Hide panels (H)" aria-label="Hide panels"><svg viewBox="0 0 24 24"><path d="M12 5C6 5 2 12 2 12s4 7 10 7 10-7 10-7-4-7-10-7zm0 11a4 4 0 1 1 0-8 4 4 0 0 1 0 8z"/></svg></button>
+</div>
+
+<section id="legend" class="panel" aria-live="polite"></section>
+<div id="caption" class="panel"></div>
+
+<nav id="player" class="panel" aria-label="Guided tour">
+ <div class="t"><b>Dubai showcase</b><small id="sname">Overview</small></div>
+ <button class="btn" id="prev" aria-label="Previous scene"><svg viewBox="0 0 24 24"><path d="M6 5h2v14H6zm3.5 7L18 5v14z"/></svg></button>
+ <button class="btn on" id="play" aria-label="Pause tour"><svg viewBox="0 0 24 24" id="playI"><path d="M7 5h3.5v14H7zm6.5 0H17v14h-3.5z"/></svg></button>
+ <button class="btn" id="next" aria-label="Next scene"><svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM6 5l8.5 7L6 19z"/></svg></button>
+ <span id="count">1 / 9</span>
+ <label id="loopL"><input type="checkbox" id="loop" checked> Loop</label>
+</nav>
+
+<script src="maplibre-gl.js"></script>
+<script>
+{
+const STATS={"buildings":160843,"gfa":472207124,"tall":{"over100":900,"over200":110,"over300":29},"walk":{"400":{"b":6574,"bp":4.1,"g":45100065,"gp":9.6},"800":{"b":21944,"bp":13.6,"g":110020252,"gp":23.3},"1200":{"b":37269,"bp":23.2,"g":148827085,"gp":31.5}},"walk_blue":{"800":{"b":24239,"bp":15.1,"g":118444719,"gp":25.1}},"coast":{"250":{"b":9285,"bp":5.8,"g":61673773,"gp":13.1},"500":{"b":17151,"bp":10.7,"g":95825801,"gp":20.3},"1000":{"b":34175,"bp":21.2,"g":147684660,"gp":31.3}},"stations":{"metro":53,"tram":11,"blue":10}};
+const TILE_BYTES=7984004;
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt=n=>Math.round(n).toLocaleString('en-US');
+const mm2=n=>(n/1e6).toFixed(1)+' million m²';
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+const AREAS=[["Deira",55.318,25.271],["Bur Dubai",55.296,25.254],["Downtown Dubai",55.274,25.194],["Business Bay",55.262,25.184],["DIFC",55.281,25.212],["Jumeirah",55.243,25.212],["Al Quoz",55.232,25.148],["Al Barsha",55.198,25.105],["Dubai Marina",55.139,25.079],["Palm Jumeirah",55.138,25.116],["Dubai Hills",55.246,25.107],["Jebel Ali",55.075,25.005],["Expo City",55.150,24.963],["Dubai Silicon Oasis",55.381,25.121],["Mirdif",55.419,25.220],["Al Qusais",55.383,25.276],["Creek Harbour",55.346,25.205],["DXB Airport",55.364,25.252],["Dubai Islands",55.302,25.300]];
+
+// ---------- scenes ----------
+const C={grey:'#3a3e46',purple:'#b48cff'};
+const BLD={
+ day:['interpolate',['linear'],['get','h'],0,'#ece4d6',25,'#ddd6ca',80,'#c5cfd6',200,'#9db9cc',400,'#7fa7c4'],
+ grey:['interpolate',['linear'],['get','h'],0,'#3b3f47',150,'#555a63'],
+ catch:['case',['<=',['get','s'],800],C.purple,C.grey],
+ walk:['step',['get','s'],'#ff4f9a',400,'#c05cff',800,'#6d6cff',1200,C.grey],
+ blue:['case',['<=',['get','s'],800],'#6f6886',['<=',['get','sb'],800],'#38a3ff',C.grey],
+ coast:['step',['get','c'],'#ffe14a',250,'#ffa23a',500,'#ff5d3d',1000,C.grey],
+ night:['interpolate',['linear'],['get','h'],0,'#24252b',40,'#4a3f33',120,'#8a6a40',250,'#c9934c',450,'#f2c070']
+};
+const MODES={
+ day:{sea:'#2d6b80',land:'#d9ccb4',road:['#fff7ea','#fff2dc','#f6efe2','#efe8db','#ebe3d5'],rw:1,rail:.95,sky:['#9cc4e4','#f3e4cc','#e9dcc8'],light:.45,lc:'#fff6e8'},
+ grey:{sea:'#0b1216',land:'#24272d',road:['#5c6169','#4c5058','#454950','#3d4148','#383b41'],rw:1,rail:.95,sky:['#0f1318','#2a2e35','#191c21'],light:.35,lc:'#ffffff'},
+ night:{sea:'#04070a',land:'#101216',road:['#ffb347','#ff8c2a','#3fd2e0','#2aa6c8','#1d6f8f'],rw:1,rail:1,sky:['#03050a','#1a1420','#08090c'],light:.25,lc:'#ffd9a0'}
+};
+const LEG={
+ day:{h:'Buildings by height',b:'obs',ramp:[['#ece4d6','Low-rise'],['#c5cfd6','80 m'],['#9db9cc','200 m'],['#7fa7c4','400 m+']]},
+};
+const SC=[
+ {id:'overview',name:'Overview',cam:{center:[55.235,25.14],zoom:10.9,pitch:48,bearing:-18},orbit:10,mode:'day',bld:'day',labels:'areas',
+  cap:'161,000 buildings from OpenStreetMap, extruded to their mapped height, on the city\'s real coastline and road network.',
+  leg:()=>legend('Buildings by height','obs','OpenStreetMap buildings; heights mapped or estimated from type',[['#ece4d6','Low-rise'],['#c5cfd6','80 m'],['#9db9cc','200 m'],['#7fa7c4','400 m+']],[['Buildings',fmt(STATS.buildings)],['Over 100 m',fmt(STATS.tall.over100)],['Over 300 m',fmt(STATS.tall.over300)]])},
+ {id:'downtown',name:'Downtown skyline',cam:{center:[55.2745,25.1985],zoom:14.6,pitch:70,bearing:28},orbit:30,mode:'day',bld:'day',labels:'towers',box:[55.25,25.18,55.30,25.23],
+  cap:'Downtown, Business Bay and the Sheikh Zayed Road towers. Click any building for its height.',
+  leg:()=>legend('Skyscrapers','obs','Heights: OpenStreetMap; tower names and heights: Wikipedia, CC BY-SA',[['#c5cfd6','80 m'],['#9db9cc','200 m'],['#7fa7c4','400 m+']],[['Over 200 m, city-wide',fmt(STATS.tall.over200)]])},
+ {id:'marina',name:'Marina and JLT',cam:{center:[55.1405,25.0795],zoom:14.7,pitch:72,bearing:-62},orbit:30,mode:'day',bld:'day',labels:'towers',box:[55.12,25.06,55.16,25.10],
+  cap:'Dubai Marina and Jumeirah Lakes Towers: the city\'s densest cluster of residential high-rises.',
+  leg:()=>legend('Skyscrapers','obs','Heights: OpenStreetMap; tower names and heights: Wikipedia, CC BY-SA',[['#c5cfd6','80 m'],['#9db9cc','200 m'],['#7fa7c4','400 m+']],[])},
+ {id:'roads',name:'Road network',cam:{center:[55.30,25.215],zoom:12.3,pitch:62,bearing:22},orbit:18,mode:'night',bld:'night',labels:'areas',
+  cap:'The main road network by class. Live traffic would slot in here once an operator feed is connected.',
+  leg:()=>legend('Road hierarchy','obs','OpenStreetMap motorway to tertiary roads',[['#ffb347','Motorway, trunk'],['#ff8c2a','Ramps'],['#3fd2e0','Primary'],['#2aa6c8','Secondary'],['#1d6f8f','Tertiary']],[])},
+ {id:'catch',name:'Rapid-transit catchment',cam:{center:[55.205,25.145],zoom:11.5,pitch:52,bearing:-30},orbit:14,mode:'grey',bld:'catch',rings:{kinds:['metro','tram'],r:[800]},labels:'stations',
+  cap:'Every metro and tram station with an 800 m circle, about a 10-minute walk. Buildings inside turn purple.',
+  leg:()=>legend('Within 800 m of a metro or tram station','mod','Stations: OpenStreetMap (53 metro, 11 tram). Floor area estimated from height',[[C.purple,'Inside 800 m'],[C.grey,'Outside']],[['Buildings inside',fmt(STATS.walk['800'].b)+' ('+STATS.walk['800'].bp+'%)'],['Floor area inside',STATS.walk['800'].gp+'% of the city'],['',mm2(STATS.walk['800'].g)]])},
+ {id:'walk',name:'Walking reach',cam:{center:[55.287,25.222],zoom:13.5,pitch:60,bearing:24},orbit:22,mode:'grey',bld:'walk',rings:{kinds:['metro','tram'],r:[400,800,1200]},labels:'near',
+  cap:'Five, ten and fifteen minutes on foot, measured as straight-line distance from the nearest station.',
+  leg:()=>legend('Walking reach of metro and tram stations','mod','Straight-line distance; a street-network model would trim the bands',[['#ff4f9a','400 m'],['#c05cff','800 m'],['#6d6cff','1.2 km'],[C.grey,'Further']],[['Floor area within 400 m',STATS.walk['400'].gp+'%'],['within 800 m',STATS.walk['800'].gp+'%'],['within 1.2 km',STATS.walk['1200'].gp+'%']])},
+ {id:'blue',name:'What the Blue Line adds',cam:{center:[55.385,25.18],zoom:11.9,pitch:55,bearing:8},orbit:14,mode:'grey',bld:'blue',rings:{kinds:['blue'],r:[800]},labels:'blue',
+  cap:'The Blue Line, under construction, puts ten new stations in Mirdif, International City and Silicon Oasis. Bright blue buildings gain a station within 800 m.',
+  leg:()=>legend('New 800 m catchment of the Blue Line','obs','Blue Line alignment and stations: OpenStreetMap (under construction)',[['#38a3ff','Newly within 800 m'],['#6f6886','Already served'],[C.grey,'Outside']],[['Buildings gaining a station',fmt(STATS.walk_blue['800'].b-STATS.walk['800'].b)],['Floor area added',mm2(STATS.walk_blue['800'].g-STATS.walk['800'].g)],['City floor area within 800 m',STATS.walk['800'].gp+'% → '+STATS.walk_blue['800'].gp+'%']])},
+ {id:'coast',name:'Close to the sea',cam:{center:[55.17,25.12],zoom:11.7,pitch:50,bearing:-42},orbit:14,mode:'grey',bld:'coast',labels:'areas',
+  cap:'Buildings coloured by distance from the shoreline, Creek and lagoons included. Height above sea level would sharpen this once elevation data is added.',
+  leg:()=>legend('Distance from the shoreline','mod','Shoreline: OpenStreetMap. This shows distance, not height above sea level',[['#ffe14a','Under 250 m'],['#ffa23a','250–500 m'],['#ff5d3d','500 m – 1 km'],[C.grey,'Further']],[['Floor area within 250 m',STATS.coast['250'].gp+'%'],['within 500 m',STATS.coast['500'].gp+'%'],['within 1 km',STATS.coast['1000'].gp+'%']])},
+ {id:'night',name:'Night',cam:{center:[55.2735,25.1985],zoom:14.1,pitch:72,bearing:-150},orbit:25,mode:'night',bld:'night',labels:'towers',box:[55.24,25.17,55.31,25.24],
+  cap:'The same model at night. It runs in an ordinary web browser and works for any city.',
+  leg:()=>legend('Dubai at night','obs','OpenStreetMap, Wikipedia',[['#c9934c','Towers'],['#ffb347','Motorways'],['#3fd2e0','Main roads']],[])}
+];
+function legend(h,b,src,ramp,stats){
+ return `<h2>${esc(h)}</h2><span class="badge ${b}">${b==='mod'?'Modelled':'Observed'}</span>`+
+  `<div class="ramp">${ramp.map(([c,l])=>`<span><i style="background:${c}"></i>${esc(l)}</span>`).join('')}</div>`+
+  (stats.length?`<div class="stats">${stats.map(([k,v])=>`<span>${esc(k)}</span><b>${esc(v)}</b>`).join('')}</div>`:'')+
+  `<div class="src">${esc(src)}</div>`;
+}
+
+// ---------- tiles via custom protocol ----------
+let TILES=null;
+async function loadTiles(){
+ const r=await fetch('tiles.txt');
+ const len=+r.headers.get('Content-Length')||TILE_BYTES;
+ const rd=r.body.getReader();const parts=[];let got=0;
+ for(;;){const {done,value}=await rd.read();if(done)break;parts.push(value);got+=value.length;
+  $('pb').style.width=Math.min(100,got/len*100)+'%';$('pt').textContent=(got/1e6).toFixed(1)+' of '+(len/1e6).toFixed(1)+' MB';}
+ const b64=await new Blob(parts).text();const bin=atob(b64.trim());const u8=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u8[i]=bin.charCodeAt(i);
+ let buf=new Blob([u8]);
+ const head=new Uint8Array(await buf.slice(0,2).arrayBuffer());
+ if(head[0]===0x1f&&head[1]===0x8b){buf=await new Response(buf.stream().pipeThrough(new DecompressionStream('gzip'))).blob();}
+ const ab=await buf.arrayBuffer();const dv=new DataView(ab);const hl=dv.getUint32(0,true);
+ const idx=JSON.parse(new TextDecoder().decode(new Uint8Array(ab,4,hl)));const base=4+hl;
+ TILES=new Map(idx.map(([z,x,y,o,l])=>[z+'/'+x+'/'+y,[base+o,l]]));TILES.ab=ab;
+}
+maplibregl.addProtocol('twin',async p=>{
+ const m=p.url.match(/(\d+)\/(\d+)\/(\d+)$/);const e=TILES&&TILES.get(m[1]+'/'+m[2]+'/'+m[3]);
+ return {data:e?TILES.ab.slice(e[0],e[0]+e[1]):new ArrayBuffer(0)};
+});
+
+// ---------- rings ----------
+function circle(lon,lat,r){const k=111320*Math.cos(lat*Math.PI/180),c=[];for(let i=0;i<=64;i++){const a=i/64*2*Math.PI;c.push([lon+Math.cos(a)*r/k,lat+Math.sin(a)*r/110574]);}return c;}
+
+// ---------- map ----------
+const map=new maplibregl.Map({container:'map',hash:false,maxPitch:80,attributionControl:{compact:true,customAttribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors (ODbL) · Tower names: Wikipedia (CC BY-SA)'},
+ center:SC[0].cam.center,zoom:9.6,pitch:30,bearing:-10,
+ style:{version:8,sources:{},layers:[{id:'bg',type:'background',paint:{'background-color':MODES.day.sea}}]}});
+map.touchZoomRotate.enable();
+
+let BASE=null,stations=[];
+const markers=[];
+function clearLabels(){while(markers.length)markers.pop().remove();}
+let labelsOn=true;
+function addTag(lon,lat,html,cls){const el=document.createElement('div');el.className='tag '+(cls||'');el.innerHTML=html;markers.push(new maplibregl.Marker({element:el,anchor:'bottom'}).setLngLat([lon,lat]).addTo(map));}
+function spaced(arr,d,n){const out=[];for(const s of arr){if(out.every(o=>Math.hypot(o.lon-s.lon,o.lat-s.lat)>d))out.push(s);if(out.length>=n)break;}return out;}
+function setLabels(sc){
+ clearLabels();if(!labelsOn)return;
+ if(sc.labels==='areas')AREAS.forEach(([n,lo,la])=>addTag(lo,la,esc(n)));
+ if(sc.labels==='towers'){const b=sc.box;BASE.towers.filter(t=>!t.uc&&t.lon>b[0]&&t.lon<b[2]&&t.lat>b[1]&&t.lat<b[3]).sort((a,b)=>b.h-a.h).slice(0,7).forEach(t=>addTag(t.lon,t.lat,`${esc(t.name)}<small>${Math.round(t.h)} m${t.fl?' · '+t.fl+' floors':''}</small>`,'tw'));}
+ if(sc.labels==='stations')spaced(stations.filter(s=>s.kind!=='blue').sort((a,b)=>b.gfa800-a.gfa800),.035,5).forEach(s=>addTag(s.lon,s.lat,`${esc(s.name)}<small>${mm2(s.gfa800)} floor area within 800 m</small>`,'st'));
+ if(sc.labels==='near'){const [cx,cy]=sc.cam.center;spaced(stations.filter(s=>s.kind!=='blue'&&Math.abs(s.lon-cx)<.03&&Math.abs(s.lat-cy)<.025),.008,8).forEach(s=>addTag(s.lon,s.lat,`${esc(s.name)}<small>${fmt(s.b400)} buildings within 400 m</small>`,'st'));}
+ if(sc.labels==='blue')spaced(stations.filter(s=>s.kind==='blue').sort((a,b)=>b.b800-a.b800),.012,10).forEach(s=>addTag(s.lon,s.lat,`${esc(s.name)}<small>${fmt(s.b800)} buildings within 800 m</small>`,'bl'));
+}
+
+function buildStyle(){
+ const fc=f=>({type:'FeatureCollection',features:f});
+ map.addSource('land',{type:'geojson',data:fc(BASE.land)});
+ map.addSource('roads',{type:'geojson',data:fc(BASE.roads)});
+ map.addSource('rail',{type:'geojson',data:fc(BASE.rail)});
+ map.addSource('stations',{type:'geojson',data:fc(BASE.stations)});
+ map.addSource('rings',{type:'geojson',data:fc([])});
+ map.addSource('b',{type:'vector',tiles:['twin://t/{z}/{x}/{y}'],minzoom:10,maxzoom:14});
+ map.addLayer({id:'land',type:'fill',source:'land',paint:{'fill-color':MODES.day.land,'fill-color-transition':{duration:1500}}});
+ map.addLayer({id:'rings-fill',type:'fill',source:'rings',paint:{'fill-color':['get','col'],'fill-opacity':['get','o']}});
+ const rw=['interpolate',['exponential',1.6],['zoom'],10,['match',['get','c'],1,1.2,2,.5,3,.8,.4],15,['match',['get','c'],1,9,2,4,3,6,4,4,2.5]];
+ map.addLayer({id:'roads',type:'line',source:'roads',layout:{'line-join':'round','line-cap':'round','line-sort-key':['-',6,['get','c']]},paint:{'line-width':rw,'line-color':['match',['get','c'],1,MODES.day.road[0],2,MODES.day.road[1],3,MODES.day.road[2],4,MODES.day.road[3],MODES.day.road[4]],'line-opacity':.95}});
+ map.addLayer({id:'roads-glow',type:'line',source:'roads',filter:['<=',['get','c'],3],layout:{'line-join':'round'},paint:{'line-width':['interpolate',['exponential',1.6],['zoom'],10,2.5,15,14],'line-blur':['interpolate',['exponential',1.6],['zoom'],10,2,15,10],'line-color':['match',['get','c'],1,'#ff9a2a',2,'#ff7a1a','#2fc4d8'],'line-opacity':0}});
+ map.addLayer({id:'rings-line',type:'line',source:'rings',paint:{'line-color':['get','col'],'line-width':['interpolate',['linear'],['zoom'],10,.8,15,2],'line-opacity':.9}});
+ map.addLayer({id:'rail',type:'line',source:'rail',filter:['!=',['get','k'],'construction'],paint:{'line-color':['match',['get','k'],'tram','#ff9f1c','#e5484d'],'line-width':['interpolate',['linear'],['zoom'],10,1.6,15,4]}});
+ map.addLayer({id:'rail-blue',type:'line',source:'rail',filter:['==',['get','k'],'construction'],paint:{'line-color':'#3b82f6','line-width':['interpolate',['linear'],['zoom'],10,1.6,15,4],'line-dasharray':[2,1.5]}});
+ map.addLayer({id:'bld',type:'fill-extrusion',source:'b','source-layer':'b',paint:{'fill-extrusion-color':BLD.day,'fill-extrusion-height':['get','h'],'fill-extrusion-base':0,'fill-extrusion-opacity':.96,'fill-extrusion-vertical-gradient':true}});
+ map.addLayer({id:'st',type:'circle',source:'stations',paint:{'circle-radius':['interpolate',['linear'],['zoom'],10,2.5,15,7],'circle-color':['match',['get','kind'],'tram','#ff9f1c','blue','#3b82f6','#ffffff'],'circle-stroke-color':'#111','circle-stroke-width':1.2}});
+}
+
+let introTouched=false;
+let cur=0,playing=true,timer=null,orbitOn=false;
+function applyScene(i,fly=true){
+ cur=(i+SC.length)%SC.length;const sc=SC[cur],M=MODES[sc.mode];
+ if(cur>0&&!introTouched&&!$('intro').classList.contains('min')){$('intro').classList.add('min');$('introTog').textContent='Show details';$('introTog').setAttribute('aria-expanded','false');}
+ $('sname').textContent=sc.name;$('count').textContent=(cur+1)+' / '+SC.length;
+ $('legend').innerHTML=sc.leg();
+ const cap=$('caption');cap.style.opacity=0;setTimeout(()=>{cap.textContent=sc.cap;cap.style.opacity=1;},reduce?0:300);
+ map.setPaintProperty('bg','background-color',M.sea);
+ map.setPaintProperty('land','fill-color',M.land);
+ map.setPaintProperty('roads','line-color',['match',['get','c'],1,M.road[0],2,M.road[1],3,M.road[2],4,M.road[3],M.road[4]]);
+ map.setPaintProperty('roads','line-opacity',sc.mode==='night'?1:.95);
+ map.setPaintProperty('roads-glow','line-opacity',sc.mode==='night'?.35:0);
+ map.setPaintProperty('bld','fill-extrusion-color',BLD[sc.bld]);
+ map.setLight({anchor:'viewport',color:M.lc,intensity:M.light,position:[1.3,210,40]});
+ try{map.setSky({'sky-color':M.sky[0],'horizon-color':M.sky[1],'fog-color':M.sky[2],'sky-horizon-blend':.6,'horizon-fog-blend':.6,'fog-ground-blend':.4,'atmosphere-blend':.5});}catch(e){}
+ const blueVis=sc.id==='blue'?'visible':'none';
+ map.setLayoutProperty('rail-blue','visibility',railOn?blueVis:'none');
+ map.setFilter('st',sc.id==='blue'?null:['!=',['get','kind'],'blue']);
+ // rings
+ const f=[];if(sc.rings){const cols={400:'#ff4f9a',800:sc.id==='blue'?'#38a3ff':(sc.id==='walk'?'#c05cff':C.purple),1200:'#6d6cff'};
+  stations.filter(s=>sc.rings.kinds.includes(s.kind)).forEach(s=>sc.rings.r.slice().reverse().forEach(r=>f.push({type:'Feature',properties:{col:cols[r],o:sc.id==='walk'?.05:.10},geometry:{type:'Polygon',coordinates:[circle(s.lon,s.lat,r)]}})));}
+ map.getSource('rings').setData({type:'FeatureCollection',features:f});
+ setLabels(sc);
+ orbitOn=false;clearTimeout(timer);map.stop();
+ const cam=Object.assign({},sc.cam);if(!is3d)cam.pitch=0;
+ if(fly&&!reduce){map.flyTo(Object.assign(cam,{duration:4200,curve:1.3,essential:true}));map.once('moveend',()=>startOrbit(sc));}
+ else{map.jumpTo(cam);startOrbit(sc);}
+}
+function startOrbit(sc){
+ if(!playing)return;
+ const dwell=11000;
+ if(!reduce&&is3d){orbitOn=true;map.easeTo({bearing:map.getBearing()+sc.orbit,duration:dwell,easing:t=>t,essential:true});}
+ timer=setTimeout(()=>{if(!playing)return;if(cur===SC.length-1&&!$('loop').checked){setPlaying(false);return;}applyScene(cur+1);},dwell);
+}
+const PLAY='<path d="M7 5l12 7-12 7z"/>',PAUSE='<path d="M7 5h3.5v14H7zm6.5 0H17v14h-3.5z"/>';
+function setPlaying(p){playing=p;$('play').classList.toggle('on',p);$('playI').innerHTML=p?PAUSE:PLAY;$('play').setAttribute('aria-label',p?'Pause tour':'Play tour');
+ if(!p){clearTimeout(timer);if(orbitOn){map.stop();orbitOn=false;}}else applyScene(cur);}
+$('play').onclick=()=>setPlaying(!playing);
+$('next').onclick=()=>{applyScene(cur+1);};
+$('prev').onclick=()=>{applyScene(cur-1);};
+// user takes the wheel: pause the tour
+['mousedown','wheel','touchstart','dragstart'].forEach(ev=>map.getCanvas().addEventListener(ev,()=>{if(playing)setPlaying(false);},{passive:true}));
+document.addEventListener('keydown',e=>{if(e.target.tagName==='INPUT')return;
+ if(e.key==='ArrowRight')applyScene(cur+1);else if(e.key==='ArrowLeft')applyScene(cur-1);else if(e.key===' '){e.preventDefault();setPlaying(!playing);}else if(e.key==='h'||e.key==='H')togglePanels();});
+
+let is3d=true,railOn=true,panelsOn=true;
+$('b3d').onclick=()=>{is3d=!is3d;$('b3d').textContent=is3d?'3D':'2D';map.easeTo({pitch:is3d?SC[cur].cam.pitch:0,duration:800});map.setPaintProperty('bld','fill-extrusion-height',is3d?['get','h']:0);};
+$('bLab').onclick=()=>{labelsOn=!labelsOn;$('bLab').classList.toggle('on',!labelsOn);setLabels(SC[cur]);};
+$('bRail').onclick=()=>{railOn=!railOn;$('bRail').classList.toggle('on',!railOn);['rail','st'].forEach(l=>map.setLayoutProperty(l,'visibility',railOn?'visible':'none'));map.setLayoutProperty('rail-blue','visibility',railOn&&SC[cur].id==='blue'?'visible':'none');};
+function togglePanels(){panelsOn=!panelsOn;['intro','legend','caption'].forEach(id=>$(id).style.display=panelsOn?'':'none');$('bHide').classList.toggle('on',!panelsOn);}
+$('bHide').onclick=togglePanels;
+$('introTog').onclick=()=>{introTouched=true;const m=$('intro').classList.toggle('min');$('introTog').textContent=m?'Show details':'Hide details';$('introTog').setAttribute('aria-expanded',String(!m));};
+if(innerWidth<700){$('intro').classList.add('min');$('introTog').textContent='Show details';$('introTog').setAttribute('aria-expanded','false');}
+
+// popups
+const KIND={metro:'Dubai Metro',tram:'Dubai Tram',blue:'Blue Line (under construction)'};
+map.on('click',e=>{
+ const s=map.queryRenderedFeatures(e.point,{layers:['st']})[0];
+ if(s){const p=s.properties;new maplibregl.Popup({offset:10}).setLngLat(s.geometry.coordinates).setHTML(`<b>${esc(p.name)}</b><br>${esc(KIND[p.kind]||'')}<br>${fmt(p.b400)} buildings within 400 m<br>${fmt(p.b800)} within 800 m<br>${mm2(p.gfa800)} floor area within 800 m (estimated)`).addTo(map);return;}
+ const b=map.queryRenderedFeatures(e.point,{layers:['bld']})[0];
+ if(b){const p=b.properties;new maplibregl.Popup({offset:6}).setLngLat(e.lngLat).setHTML(`<b>Building, ${Math.round(p.h)} m</b><br>About ${Math.max(1,Math.round(p.h/3.3))} floors<br>Nearest metro or tram: ${p.s>=5000?'over 5 km':fmt(p.s)+' m'}<br>Shoreline: ${p.c>=5000?'over 5 km':fmt(p.c)+' m'}`).addTo(map);}
+});
+map.on('mousemove',e=>{map.getCanvas().style.cursor=map.queryRenderedFeatures(e.point,{layers:['st','bld']}).length?'pointer':'';});
+
+Promise.all([fetch('base.json').then(r=>r.json()),loadTiles(),new Promise(r=>map.once('load',r))]).then(([b])=>{
+ BASE=b;stations=b.stations.map(f=>Object.assign({lon:f.geometry.coordinates[0],lat:f.geometry.coordinates[1]},f.properties));
+ buildStyle();applyScene(0);
+ if(location.hash==='#debug')window.__go=i=>{playing=false;clearTimeout(timer);applyScene(i,false);};
+ const p=$('prog');p.style.opacity=0;setTimeout(()=>p.remove(),700);
+}).catch(err=>{$('pt').textContent='The city model could not load: '+err.message;console.error(err);});
+}
+</script>
+</body>
+</html>
